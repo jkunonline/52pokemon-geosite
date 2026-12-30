@@ -7,6 +7,8 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/build.yml'
+      - 'generate_lists.py'
+      - 'overrides.txt'
       - 'build.py'
       - 'extract.py'
       - 'test_build.py'
@@ -30,7 +32,11 @@ jobs:
           curl -fsSL --retry 4 --max-time 60 -o stream.txt https://raw.githubusercontent.com/1-stream/1stream-public-utils/main/stream.text.list
       - name: Build and verify
         run: |
-          python3 build.py --base original.db --source stream.txt
+          python3 generate_lists.py
+          python3 - <<'PY'
+          from generate_lists import customize
+          assert customize({'stream-test':['a.com']}, '+ stream-test b.com\n- stream-test a.com') == {'stream-test':['b.com']}
+          PY
           python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
           from pathlib import Path
           from build import decode
@@ -53,6 +59,8 @@ jobs:
             geosite.db
             geosite.db.sha256
             categories.txt
+            stream.text.list
+            stream.xray.list
           if-no-files-found: error
           retention-days: 7
 
@@ -107,3 +115,21 @@ jobs:
           gh api "$api/releases/latest" --jq '.tag_name, .assets[].browser_download_url'
           test "$(gh api "$api/releases/latest" --jq .tag_name)" = "$tag"
           cat geosite.db.sha256
+
+      - uses: actions/checkout@v4
+        with:
+          path: repo
+          ref: ${{ github.sha }}
+      - name: Sync repository domain references
+        working-directory: repo
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          if [[ "$(git rev-parse FETCH_HEAD)" != "$GITHUB_SHA" ]]; then exit 0; fi
+          cp ../stream.text.list ../stream.xray.list .
+          git add stream.text.list stream.xray.list
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Sync effective GeoSite platform domain lists'
+          git push origin HEAD:main

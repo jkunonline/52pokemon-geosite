@@ -3,6 +3,13 @@
 set -euo pipefail
 [[ $EUID == 0 ]] || { echo '请用 root 运行' >&2; exit 1; }
 root=/opt/shabi
+export DEBIAN_FRONTEND=noninteractive
+[[ $# == 0 || $# == 2 ]] || { echo '用法: deploy.sh [用户名 密钥]' >&2; exit 2; }
+account=${1:-${SHABI_USER:-}}
+license=${2:-${SHABI_KEY:-}}
+unset SHABI_KEY
+set --
+exec </dev/null
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 fetch(){
@@ -14,21 +21,15 @@ if ! command -v python3 >/dev/null; then
     apt-get install -y python3
 fi
 if [[ ! -x $root/shabi ]]; then
+    [[ -n $account && -n $license ]] || { echo '首次安装需要用户名和密钥' >&2; exit 2; }
     fetch https://dl.nyafw.com/download/install-shabi.sh "$tmp/vendor.sh"
-    read -rp 'SHABI 授权用户名: ' account </dev/tty
-    read -rsp 'SHABI 授权密钥（输入不显示）: ' license </dev/tty
-    echo
-    [[ -n $account && -n $license ]] || exit 1
     bash "$tmp/vendor.sh" "$account" "$license"
     unset license
     [[ -x $root/shabi ]] || { echo '找不到 /opt/shabi/shabi'; exit 1; }
 fi
 cd "$root"
-if [[ ! -s poke.json || ! -s poke.yml ]]; then
-    echo '请在另一个窗口上传 poke.json、poke.yml 和所需证书到 /opt/shabi/'
-    read -rp '完成后按回车继续，或 Ctrl+C 退出: ' _ </dev/tty
-fi
-[[ -s poke.json && -s poke.yml ]] || { echo '缺少配置，未启动'; exit 1; }
+unset license
+[[ -s poke.json && -s poke.yml ]] || { echo 'SHABI 已安装。缺少 /opt/shabi/poke.json 或 poke.yml，请部署配置及证书后重新运行。' >&2; exit 3; }
 fetch https://raw.githubusercontent.com/jkunonline/52pokemon-geosite/eca16231d851b3707af83180527805b708fec3f3/install.sh "$tmp/geo.sh"
 echo "978b79fee94b0281dcf9e2027a4a4126274546ae051c2c717173759670bc25ef  $tmp/geo.sh" | sha256sum -c -
 bash "$tmp/geo.sh"

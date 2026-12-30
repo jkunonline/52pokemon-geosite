@@ -39,6 +39,8 @@ class UpdateTests(unittest.TestCase):
                     target.write_text(("0"*64 if self.bad == "hash" else h)+"  geosite.db\n")
             if args[1] == "check" and self.bad == "config":
                 raise RuntimeError("invalid")
+            if args[1] == "show" and "ActiveState" in args:
+                return getattr(self, "state", "active")
             if args[1] == "show":
                 if self.bad == "crash" and u.DB.read_bytes() == NEW:
                     return str(len(self.calls))
@@ -71,3 +73,12 @@ class UpdateTests(unittest.TestCase):
         self.assertFalse(any(c[1] == "restart" for c in self.calls))
         u.apply(self.stage, "rollback")
         self.assertEqual(u.DB.read_bytes(), BASE)
+
+    def test_first_install_stopped(self):
+        self.state = "inactive"
+        u.DB.unlink()
+        u.apply(self.stage, "install")
+        self.assertEqual(u.DB.read_bytes(), NEW)
+        u.apply(self.stage, "install")
+        self.assertFalse(u.OLD.exists())
+        self.assertFalse(any(c[1] == "restart" for c in self.calls))

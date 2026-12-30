@@ -55,3 +55,55 @@ jobs:
             categories.txt
           if-no-files-found: error
           retention-days: 7
+
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency: geosite-release
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: geosite
+      - name: Verify, stage and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          sha256sum -c geosite.db.sha256
+          grep -Fxq stream-antigravity categories.txt
+          grep -Fxq stream-netflix categories.txt
+          api="repos/$GH_REPO"
+          if [[ "$(gh api "$api/commits/main" --jq .sha)" != "$GITHUB_SHA" ]]; then
+            echo "Superseded by a newer commit"
+            exit 0
+          fi
+          latest=$(gh api "$api/releases" --jq '[.[] | select(.draft == false and .prerelease == false)][0].tag_name // empty')
+          if [[ -n "$latest" ]]; then
+            mkdir previous
+            gh release download "$latest" -p geosite.db.sha256 -D previous
+            if cmp -s previous/geosite.db.sha256 geosite.db.sha256; then
+              echo "Unchanged: $latest" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          fi
+          tag="geosite-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
+          gh release create "$tag" --draft --target "$GITHUB_SHA" --title "GeoSite $tag" --notes "$(cat geosite.db.sha256)" geosite.db geosite.db.sha256 categories.txt
+          mkdir verify
+          gh release view "$tag" --json assets --jq '.assets[] | [.name,.apiUrl] | @tsv' > assets.tsv
+          while read -r name url; do
+            case "$name" in
+              geosite.db|geosite.db.sha256|categories.txt)
+                gh api -H 'Accept: application/octet-stream' "$url" > "verify/$name"
+                cmp "$name" "verify/$name" ;;
+            esac
+          done < assets.tsv
+          (cd verify && test -s categories.txt && sha256sum -c geosite.db.sha256)
+          gh release edit "$tag" --draft=false --latest
+          gh api "$api/releases/latest" --jq '.tag_name, .assets[].browser_download_url'
+          test "$(gh api "$api/releases/latest" --jq .tag_name)" = "$tag"
+          cat geosite.db.sha256

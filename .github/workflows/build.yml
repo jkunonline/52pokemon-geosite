@@ -1,0 +1,57 @@
+name: Build GeoSite
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 19 * * *'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build.yml'
+      - 'build.py'
+      - 'extract.py'
+      - 'test_build.py'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test database handling
+        run: python3 -m unittest -v
+      - name: Fetch fresh inputs
+        run: |
+          curl -fsSL --retry 4 --max-time 120 -o original.db https://github.com/soffchen/sing-geosite/releases/latest/download/geosite.db
+          curl -fsSL --retry 4 --max-time 60 -o stream.txt https://raw.githubusercontent.com/1-stream/1stream-public-utils/main/stream.text.list
+      - name: Build and verify
+        run: |
+          python3 build.py --base original.db --source stream.txt
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          from pathlib import Path
+          from build import decode
+          base = decode(Path("original.db").read_bytes())
+          db = decode(Path("geosite.db").read_bytes())
+          added = sorted(db.keys() - base.keys())
+          if len(added) < 100 or not all(db.get(k) == v for k,v in base.items()):
+              raise SystemExit("Check upstream category count or original rules")
+          for tag in ("stream-netflix", "stream-antigravity"):
+              print(tag, db[tag][0], "rules  ")
+          print("Preserved", len(base), "categories. Added", len(added))
+          Path("categories.txt").write_text("\n".join(added) + "\n")
+          PY
+          sha256sum geosite.db > geosite.db.sha256
+          sha256sum -c geosite.db.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: geosite
+          path: |
+            geosite.db
+            geosite.db.sha256
+            categories.txt
+          if-no-files-found: error
+          retention-days: 7

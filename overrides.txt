@@ -1,0 +1,4 @@
+# 每行三个字段，依次为操作、分类、域名。以 # 开头的行只是示例。
+# + stream-abema video.example.com
+# - stream-abema old.example.com
+# + stream-antigravity api.example.com

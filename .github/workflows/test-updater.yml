@@ -1,0 +1,29 @@
+name: Test updater
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['shabi_update.py', 'test_update.py', '.github/workflows/test-updater.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest -v
+      - name: Validate public release and updater
+        run: |
+          sha256sum shabi_update.py
+          python3 - <<'PY'
+          from pathlib import Path
+          import shabi_update as u
+          u.fetch(Path.cwd())
+          tags = u.inspect(Path('geosite.db'))
+          assert {'stream-antigravity', 'stream-netflix'} <= tags
+          print(len(tags), "non-empty categories")
+          PY
+          systemd-analyze calendar '*-*-* 05:15:00 Asia/Shanghai'

@@ -38,7 +38,7 @@ def fetch(stage):
         run("curl", "-fsSL", "--proto", "=https", "--proto-redir", "=https",
             "--retry", "2", "--connect-timeout", "10", "--max-time", "90",
             "--max-filesize", str(limit), "-o", str(stage / name), URL + name,
-            timeout=300)
+            cwd=stage, timeout=300)
     entry = (stage / "geosite.db.sha256").read_text().strip()
     db = stage / "geosite.db"
     if not re.fullmatch(r"[a-f0-9]{64}  geosite\.db", entry) or digest(db) != entry[:64]:

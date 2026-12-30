@@ -20,3 +20,13 @@
 每日同步 [1Stream](https://github.com/1-stream/1stream-public-utils/blob/main/stream.text.list) 后再应用自定义修改。直接编辑 stream.text.list 的内容会被下次构建覆盖。请勿在公开仓库写入账号、密码或节点配置。
 
 只填写已有分类及纯域名，不写协议、路径或通配符。不要重复填写同一对分类和域名，也不能清空分类。移除一条记录后，父域名、其他分类或节点上的旧规则仍可能匹配。出口地区由服务器 poke.json 的路由顺序和 outbound 决定。
+
+## 一键接入数据库
+
+在 Debian 上用 root 执行。需已安装 SHABI、curl 和 Python 3，已准备 /opt/shabi/poke.json 和 poke.yml，使用 sbc@poke 和默认 geosite.db 路径。
+
+```bash
+curl -fsSL --retry 3 https://raw.githubusercontent.com/jkunonline/52pokemon-geosite/main/install.sh -o /root/52pokemon-install.sh && bash /root/52pokemon-install.sh
+```
+
+仅安装数据库与定时更新，不改分流配置。运行中的节点换库会短暂重启，库相同则跳过。未启动的服务需自行启动。每天北京时间 05:15–05:30 检查。用 `52pokemon-geosite disable` 停止定时更新。

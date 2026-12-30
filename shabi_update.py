@@ -125,7 +125,9 @@ def restart():
 
 def apply(stage, mode):
     candidate = stage / DB.name
-    original = digest(DB)
+    original = digest(DB) if DB.is_file() else None
+    if original is None and mode != "install":
+        raise ValueError("Missing database; use install")
     if mode == "rollback":
         shutil.copyfile(OLD, candidate)
     else:
@@ -137,6 +139,25 @@ def apply(stage, mode):
     if mode == "check":
         print("Check only; live files untouched")
         return
+    if mode == "install":
+        state = run("systemctl", "show", "-p", "ActiveState", "--value", SERVICE)
+        if state in ("inactive", "failed"):
+            if original is not None and digest(candidate) == original:
+                print("Unchanged; service remains stopped")
+                return
+            if original is not None:
+                shutil.copy2(DB, stage / "backup")
+                if digest(stage / "backup") != original:
+                    raise RuntimeError("Database changed during backup")
+                os.replace(stage / "backup", OLD)
+            candidate.chmod(0o644)
+            if run("systemctl", "show", "-p", "ActiveState", "--value", SERVICE) != state:
+                raise RuntimeError("Service state changed; retry")
+            os.replace(candidate, DB)
+            print("Database ready; service remains stopped")
+            return
+        if state != "active" or original is None:
+            raise RuntimeError("Need a stable service and an existing database for live replacement")
     run("systemctl", "is-active", "--quiet", SERVICE)
     if digest(candidate) == original:
         print("Unchanged; no restart")
@@ -208,7 +229,7 @@ def main():
         if mode == "disable":
             run("systemctl", "disable", "--now", TIMER)
             return
-        if DB.is_symlink() or not DB.is_file():
+        if DB.is_symlink() or (not DB.is_file() and (DB.exists() or mode != "install")):
             raise ValueError("expected a regular /opt/shabi/geosite.db")
         if mode == "rollback":
             if not OLD.is_file():
